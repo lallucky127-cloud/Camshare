@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Zego Webcam Share</title>
+  <style>
+    body { font-family: sans-serif; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+    h2 { margin-bottom: 10px; }
+    video { width: 320px; height: 240px; border-radius: 10px; background: #000; margin: 10px; }
+    input, button { margin: 5px; padding: 6px 12px; }
+    .videos { display: flex; gap: 20px; }
+  </style>
+  <script src="https://unpkg.com/zego-express-engine-webrtc@latest"></script>
+</head>
+<body>
+  <h2>You Can Share your Webcam to your friend</h2>
+
+  <div>
+    <input id="roomID" placeholder="Enter room ID" value="room1" />
+    <input id="userName" placeholder="Your Name" value="userA" />
+    <button id="joinBtn">Join Room</button>
+    <button id="leaveBtn">Leave Room</button>
+  </div>
+
+  <div class="videos">
+    <div>
+      <p>Local Video</p>
+      <video id="localVideo" autoplay muted playsinline></video>
+    </div>
+    <div>
+      <p>Remote Video</p>
+      <video id="remoteVideo" autoplay playsinline></video>
+    </div>
+  </div>
+
+<script>
+  // Your Zego App details
+  const appID = 2086740836;
+  const server = "wss://webliveroom-apiverify.zego.im/ws"; // works for most regions
+  const token = "04AAAAAGjVjQcADBFl8Becuw6BtpHghACz57VYqlxTLp+dJ50m3rlDVDGZ8/3sbInTi4Mb6dsAyF19rgGb50DQpZanJlDfxKYo42iUh1aw9Z58AlcxCQU9GHDyd6IHrMCgs2/8XBnJT/a2ITLOpBhyivCJlhRnUea6SbnYxlOeov+kfYCRBkiry29IAGmpB8D8prnh4qMtt63xPSs3bPRv8oUBeW/e6Zrva6f1UJlTYeAIRhxIig/Ishj5wNOfW/J4Pe6lH8g+G9YudEQB";
+
+  const zg = new ZegoExpressEngine(appID, server);
+
+  let localStream, remoteStream;
+  let roomID, userID, userName;
+
+  document.getElementById("joinBtn").onclick = async () => {
+    roomID = document.getElementById("roomID").value;
+    userName = document.getElementById("userName").value;
+    userID = "u" + Date.now(); // unique user ID
+
+    // 1. Login to room
+    await zg.loginRoom(roomID, token, { userID, userName });
+
+    // 2. Create local camera stream
+    localStream = await zg.createStream({ camera: { audio: true, video: true } });
+    document.getElementById("localVideo").srcObject = localStream;
+
+    // 3. Publish local stream
+    zg.startPublishingStream("s-" + userID, localStream);
+
+    // 4. Auto-play remote streams when detected
+    zg.on("roomStreamUpdate", async (roomID, updateType, streamList) => {
+      if (updateType === "ADD") {
+        const streamID = streamList[0].streamID;
+        remoteStream = await zg.startPlayingStream(streamID);
+        document.getElementById("remoteVideo").srcObject = remoteStream;
+      }
+    });
+  };
+
+  document.getElementById("leaveBtn").onclick = async () => {
+    if (localStream) {
+      zg.destroyStream(localStream);
+      localStream = null;
+      document.getElementById("localVideo").srcObject = null;
+    }
+    if (remoteStream) {
+      zg.destroyStream(remoteStream);
+      remoteStream = null;
+      document.getElementById("remoteVideo").srcObject = null;
+    }
+    await zg.logoutRoom(roomID);
+    alert("Left room " + roomID);
+  };
+</script>
+</body>
+</html>
